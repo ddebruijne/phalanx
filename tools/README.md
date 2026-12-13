@@ -27,6 +27,22 @@ tools/flash.sh            # flash the last build
 tools/flash.sh --build    # compile, then flash
 ```
 
+If the stub flasher fails its read-back verify (seen on ESP8285H16 boards),
+`flash.sh` retries with the ROM flasher automatically.
+
+## Displays and defines
+
+The active display is selected at build time, `IV4` (default), `IV6`, or `IV12`.
+Extra compiler defines go through `DEFINES`:
+
+```sh
+DISPLAY=IV6 tools/build.sh
+DISPLAY=IV4 DEFINES=-DDEFAULT_STOCKTICKER tools/build.sh
+```
+
+`-DDEFAULT_STOCKTICKER` starts the board in the stock ticker once online instead
+of the clock.
+
 ## Monitor
 
 ```sh

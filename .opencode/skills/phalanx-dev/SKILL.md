@@ -1,13 +1,14 @@
 ---
 name: Phalanx Firmware
-description: Build, flash, and monitor the Phalanx ESP8266 VFD clock firmware, and work on its display or device-mode code. Use for compiling, uploading, or reading the serial console of this repo, or when changing DisplayBase / DisplayIV4 / DisplayIV6 / DisplayIV12, the device modes, or the display transitions.
+description: Build, flash, and monitor the Phalanx ESP8266 VFD clock firmware, and work on its display or device-mode code. Use for compiling, uploading, or reading the serial console of this repo, or when changing DisplayBase / DisplayShiftRegister / DisplayIV4 / DisplayIV6 / DisplayIV12, the device modes, or the display transitions.
 ---
 
 # Phalanx firmware
 
 Arduino sketch (ESP8266, board esp8285) driving VFD tubes. The active display is
-selected by `DISPLAYTYPE_*` in `defines.h`. The hardware in this repo is Ameise,
-an 8-tube IV-4 display (`DISPLAYTYPE_IV4`).
+selected at build time: `DISPLAYTYPE_*` in `defines.h`, or `DISPLAY=` on
+`tools/build.sh`. Boards in use: IV-4 "Ameise" (8 tubes, the default), IV-6
+"Phalanx" (6 tubes), IV-12 "Noctiluca" (4 tubes).
 
 ## Build, flash, monitor
 
@@ -16,7 +17,9 @@ Use the scripts in `tools/` (see `tools/README.md`). They install everything int
 
 ```sh
 tools/setup.sh                 # once: arduino-cli, esp8266 core, esptool venv
-tools/build.sh                 # -> .tools/out/phalanx.ino.bin
+tools/build.sh                 # -> .tools/out/phalanx.ino.bin (IV-4)
+DISPLAY=IV6 tools/build.sh     # other boards: IV4 (default), IV6, IV12
+DISPLAY=IV4 DEFINES=-DDEFAULT_STOCKTICKER tools/build.sh   # start on the ticker
 tools/flash.sh --build         # compile then flash
 tools/monitor.sh -t 10         # read the serial console (resets the board)
 tools/monitor.sh -s '[TRANS] none'
@@ -24,6 +27,10 @@ tools/monitor.sh -s '[TRANS] none'
 
 Board options live in `tools/config.sh` and must match `.vscode/arduino.json`
 (esp8285, 1MB flash / 64KB SPIFFS). Keep the FQBN in sync if that file changes.
+The chips are actually ESP8285H16 (2MB); the 1MB target still fits and boots.
+
+`flash.sh` falls back to the ROM flasher (`--no-stub`) when the stub fails its
+read-back verify, which happens on some of these ESP8285H16 boards.
 
 Serial access: `tools/lib.sh` re-runs the esptool/monitor commands under `sg` or
 `newgrp` when the port's group (`uucp`, or `dialout` on some distros) is missing

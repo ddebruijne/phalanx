@@ -6,8 +6,8 @@ Firmware designed for projects with an ESP-M2 driving VFD or Nixie vacuum tubes
 ## Implemented features
 - Configuration mode - will broadcast a WiFi network to set the device up if none is defined.
 - Support for multiple types of hardware
-  * Currently implemented is a 6xIV-6 VFD direct drive setup.
-  * New class can be inherited from DisplayBase for other boards as desired
+  * IV-4 "Ameise" (8 tubes), IV-6 "Phalanx" (6 tubes), IV-12 "Noctiluca" (4 tubes)
+  * Direct drive over a shift register; new boards derive from DisplayShiftRegister
 - Configuration stored on-device.
 - Timezones
 - Dimming
@@ -16,8 +16,9 @@ Firmware designed for projects with an ESP-M2 driving VFD or Nixie vacuum tubes
   * Toggle seconds display
   * Toggle first zero display if first digit ("07:13:09" vs " 7:13: 9")
   * Active Hours (tubes on between hours x and y)
+- Cross-fade between display states (changed tubes morph, the rest stay lit)
 - Live updating config (except WiFi, needs a power cycle)
-- Shifting text (IV-6)
+- Shifting and scrolling text
 
 <br/>
 
@@ -58,22 +59,17 @@ tools/monitor.sh -t 10     # read the serial console
 <br />
 
 ## Backlog, idea list
-- DisplayBase add ShiftMusicTime to shift HHH:SS for music.
-- defining & writing text string to display
 - date display (at x intervals)
 - Animations
 - Active based on device on network. / https://github.com/dancol90/ESP8266Ping
 - Handle losing internet connection in DeviceModes
-- Smooth fading between states, so numbers don't immediately transform.
 - Brightness for individual tubes, sometimes a tube is brighter than the others and this could offset it.
-- Take another look at DisplayIV6::OnTick - can we avoid unneccessary shifting on full brightness, or outside of active hours?
 - Prettier config site, or create a mobile app
 - OTA Updates
 
 <br />
 
 ## Bugs
-- Seems to be an occasional reset, something with hw interrupt?
 - Had a couple of instances where the time drifted from real time
 
 <br />
