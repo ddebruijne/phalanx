@@ -7,7 +7,19 @@ source "$SKETCH_DIR/tools/lib.sh"
 
 require_tools
 
+# Keep a separate object cache per display so switching boards can't reuse a
+# stale compile. The output binary is shared; the last build wins.
+if [ -n "${DISPLAY:-}" ]; then
+  BUILD_DIR="$BUILD_DIR-$DISPLAY"
+fi
+
 mkdir -p "$BUILD_DIR" "$OUT_DIR"
+
+build_props=()
+if [ -n "${DISPLAY:-}" ]; then
+  log "Display type: $DISPLAY"
+  build_props+=(--build-property "build.extra_flags=-DDISPLAYTYPE_${DISPLAY}")
+fi
 
 log "Compiling ($FQBN)"
 "$ARDUINO_CLI" compile \
@@ -15,6 +27,7 @@ log "Compiling ($FQBN)"
   --fqbn "$FQBN" \
   --build-path "$BUILD_DIR" \
   --output-dir "$OUT_DIR" \
+  "${build_props[@]}" \
   "$SKETCH_DIR"
 
 [ -f "$APP_BIN" ] || die "Build finished but $APP_BIN was not produced."
