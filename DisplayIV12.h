@@ -1,4 +1,4 @@
-#include "DisplayBase.h"
+#include "DisplayShiftRegister.h"
 
 /*
     DisplayIV12 - Noctiluca
@@ -7,16 +7,13 @@
     - Grid pin is wired to dot. if blanking, we turn off the grid too.
     - TubeDigit and CharMap are largely redefinitions of the ones in DisplayIV6 (other than enabling all last bits).
 */
-class DisplayIV12 : public DisplayBase
+class DisplayIV12 : public DisplayShiftRegister
 {
 protected:
     const int Digits = 4;
-    volatile byte displayData[4];
 
 public:
     bool Initialize();
-    void IRAM_ATTR OnTimer();
-    void OnTick(uint8_t displayModeDelay) {};
     void ShiftCurrentTimeFull(int hour, int minute, int second, bool displayZeroFirstDigit) { ShiftCurrentTime(hour, minute, second, displayZeroFirstDigit); }
     void ShiftCurrentTime(int hour, int minute, int second, bool displayZeroFirstDigit);
     void ShiftRaw(byte data[]);

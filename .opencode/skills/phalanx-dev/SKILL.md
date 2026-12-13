@@ -33,60 +33,47 @@ after logging in. This is why the harness can flash without a re-login.
 ## Architecture
 
 - `DisplayBase.h` is the interface (`ShiftCurrentTime`, `ShiftText`, `ShiftBlank`,
-  `OnTick`, `OnTimer`, `SetTransition`). Each board implements it: `DisplayIV4`,
-  `DisplayIV6`, `DisplayIV12`.
-- IV-4 drives a shift register statically: `InternalShiftDigit` shifts a 20-bit
-  digit into a 20-byte buffer, `CommitFrame` latches a frame over SPI from the
-  main loop. IV-6 and IV-12 instead do all SPI from the timer ISR and blank by
-  writing zero frames (see the warning below).
+  `OnTick`, `OnTimer`, `SetTransition`).
+- `DisplayShiftRegister` (`DisplayShiftRegister.h/.cpp`) is the shared base for
+  the direct-drive displays. It owns the frame buffers, the timer-driven shift
+  register refresh, the zero-frame dimming, and the transition engine. IV-4,
+  IV-6, IV-12 derive from it and only supply layout and encoding: they fill
+  `displayData` and call `PresentFrame()`.
+- IV-4 packs 20 bits per tube into 20 bytes and adds text scrolling. IV-6 and
+  IV-12 use one byte per tube; IV-6 rotates the time position and keeps its colon
+  dot on, IV-12 is fixed. `InitializeBus()` holds GPIO12 low as an enable (the
+  IV-4 needs it; dimming no longer uses the blank pin).
 - Device modes (`DeviceModeNormal`, `Config`, `SerialText`, `Spotify`,
   `StockTicker`) are swapped in `setDeviceMode()` in `phalanx.ino`.
 - Serial commands are handled in `handleCommand()`; a line starting with `[` is a
   command. `[MODE] normal|config|serial`, `[TRANS] fade|none`.
 
-## Transitions (fades)
+## Transitions
 
-`DisplayIV4` animates content changes. See `PresentFrame` and `AdvanceTransition`.
+`DisplayShiftRegister::PresentFrame` picks per change, and the ISR runs it:
 
-- Small changes, at most `CrossFadeMaxTubes` tubes differ (the clock ticking):
-  cross-fade. `AdvanceTransition` alternately latches the old and new frame each
-  tick, so only the tubes that differ animate and the rest stay steady.
-- Big changes (a mode switch, blanking): a global fade through black, using
-  blank-pin brightness.
+- At most `CrossFadeMaxBytes` bytes differ (`DisplayBytes / 2`): cross-fade. The
+  ISR alternates the old and new frame as the duty ramps, so only the tubes that
+  differ animate and the rest stay steady.
+- More: a global fade through black, by blanking whole frames.
 
-Three things that are easy to get wrong here:
+Both are timed off `millis()` from `AdvanceTransition`. `PresentFrame` skips the
+fade out of a blank frame, so boot messages shown right before a blocking network
+step aren't stuck invisible. IV-4 gates its text scroll on `IsTransitioning()`.
 
-1. Brightness is software PWM on the blank pin, `GPIO_Blank` (GPIO12). On this
-   core GPIO12 is also HSPI MISO, so `SPI.begin()` takes the pin. `Initialize()`
-   re-runs `pinMode(GPIO_Blank, OUTPUT)` after `SPI.begin()` to reclaim it. Remove
-   that and the blank signal never reaches the pin.
-2. SPI must stay in the main loop. The timer1 callback runs with interrupts
-   forced off (`xt_rsil(15)` inside the core's `timer1_isr_handler`), and there
-   the SPI busy bit never clears, so any polled transfer spins until the
-   watchdog resets the chip. It is not about flash vs IRAM; a pure register
-   write hangs the same way. See the trap section below.
-3. `PresentFrame()` skips the fade out of a blank frame, so boot messages shown
-   right before a blocking network step aren't stuck invisible.
+Tunables in `DisplayShiftRegister.h`: `CrossFadeDurationMs`, `CrossFadeLevels`,
+`FadeOutDurationMs`, `FadeInDurationMs`, `PwmPeriod`.
 
-Tunables in `DisplayIV4.h`: `CrossFadeDurationMs`, `CrossFadeLevels`,
-`CrossFadeMaxTubes`, `FadeOutDurationMs`, `FadeInDurationMs`.
+## The timer ISR and SPI
 
-## Trap: never touch SPI from the timer ISR
+The timer1 callback runs with interrupts forced off (`xt_rsil(15)` in the core's
+`timer1_isr_handler`). Polling `SPIBUSY` there never returns, so a busy-wait
+spins until the watchdog resets the chip. That is what the old IV-6/IV-12
+`OnTimer` did (it called `SPI.transfer`, which busy-waits), and it is the cause
+of the occasional reset.
 
-Reproduced on hardware with a throwaway sketch (timer1 attached at 200us):
-
-- ISR writes 20 register-level SPI bytes (`SPI1W0`, `SPI1CMD`) with no wait:
-  runs fine, ~5000 ticks/s, no reset.
-- The same writes with `while (SPI1CMD & SPIBUSY) {}` around them: hangs,
-  watchdog reset.
-- The library `SPI.transfer()` (flash resident, same busy-wait): hangs too.
-
-The completion poll never returns because the callback runs with interrupts
-disabled. So `OnTimer` must not touch SPI at all; only GPIO register writes (the
-blank pin) are safe there.
-
-This is why IV-6 and IV-12 dimming, which writes zero frames from `OnTimer`,
-resets, and it is the leading suspect for the "occasional reset" bug in the
-README. The fix is to move their SPI into the main loop like IV-4: latch frames
-from the loop, use the timer only for the blank pin. Dimming then becomes
-blank-pin PWM, so those boards need the blank pin (GPIO12) wired to the driver.
+The fix is not to avoid SPI in the ISR, but to avoid waiting: start the transfer
+(write the SPI FIFO, set `USR`) and latch the result at the top of the next tick,
+by which point it has completed. Verified on hardware: started == completed,
+stuck == 0, over thousands of ticks. `DisplayShiftRegister::OnTimer` does this,
+and it is why the refresh, dimming, and transitions can all live in the ISR.

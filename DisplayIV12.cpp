@@ -5,49 +5,16 @@
 bool DisplayIV12::Initialize()
 {
     Serial.println("Initializing IV-12 Display");
+    DisplayBytes = 4;
 
-	pinMode(GPIO_Data, OUTPUT);
-	pinMode(GPIO_Clock, OUTPUT);
-	pinMode(GPIO_Latch, OUTPUT);
-    SetPinLow(GPIO_Data);
-    SetPinLow(GPIO_Clock);
-    SetPinHigh(GPIO_Latch);
-
-    SPI.begin();
-    SPI.setDataMode(SPI_MODE0);
-    SPI.setBitOrder(MSBFIRST);
-    SPI.setClockDivider(SPI_CLOCK_DIV16);
-
-    if (currentDimmingStep > MaxDimmingSteps)
-        currentDimmingStep = MaxDimmingSteps;
+    InitializeBus();
 
     for(int tubeIndex = 0; tubeIndex < Digits; tubeIndex++)
         displayData[tubeIndex] = 0b11111111;
 
+    CommitVisible();
+
     return true;
-}
-
-void DisplayIV12::OnTimer()
-{
-    SetPinLow(GPIO_Latch);
-
-    if (ticksSinceLastWrite < currentDimmingStep)
-    {
-        for(volatile int tubeIndex = 0; tubeIndex < Digits; tubeIndex++)
-            SPI.transfer(0b00000000);
-    }
-    else
-    {
-        for(volatile int tubeIndex = 0; tubeIndex < Digits; tubeIndex++)
-            SPI.transfer(displayData[tubeIndex]);
-    }
-
-    SetPinHigh(GPIO_Latch);
-
-    ticksSinceLastWrite++;
-    if (ticksSinceLastWrite > currentDimmingStep)
-        ticksSinceLastWrite = 0;
-
 }
 
 void DisplayIV12::ShiftCurrentTime(int hour, int minute, int second, bool displayZeroFirstDigit)
@@ -70,17 +37,22 @@ void DisplayIV12::ShiftCurrentTime(int hour, int minute, int second, bool displa
 		displayData[3] = TubeDigit[firstDigit];
 	else
 		displayData[3] = CharMap[' '];
+
+	PresentFrame();
 }
 
 void DisplayIV12::ShiftRaw(byte data[])
 {
     for (size_t i = 0; i < Digits; i++)
         displayData[i] = data[i];
+
+    PresentFrame();
 }
 
 void DisplayIV12::ShiftText(String text)
 {
-    ShiftBlank();
+    for (size_t tubeIndex = 0; tubeIndex < Digits; tubeIndex++)
+        displayData[tubeIndex] = 0;
 
     for(size_t tubeIndex = 0; tubeIndex < Digits; tubeIndex++) 
     {
@@ -94,10 +66,14 @@ void DisplayIV12::ShiftText(String text)
 
         displayData[reverse] = CharMap[text[tubeIndex]];
     }
+
+    PresentFrame();
 }
 
 void DisplayIV12::ShiftBlank()
 {
     for (size_t tubeIndex = 0; tubeIndex < Digits; tubeIndex++)
         displayData[tubeIndex] = 0b0000000;
+
+    PresentFrame();
 }

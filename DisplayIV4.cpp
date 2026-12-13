@@ -5,31 +5,11 @@
 bool DisplayIV4::Initialize()
 {
     Serial.println("Initializing IV-4 Display");
+    DisplayBytes = 20; // 20 bits * 8 tubes = 160 bits = 20 bytes.
     displayTextLength = 0;
     displayText = nullptr;
 
-    pinMode(GPIO_Blank, OUTPUT);
-	pinMode(GPIO_Data, OUTPUT);
-	pinMode(GPIO_Clock, OUTPUT);
-	pinMode(GPIO_Latch, OUTPUT);
-    SetPinLow(GPIO_Blank);
-    SetPinLow(GPIO_Data);
-    SetPinLow(GPIO_Clock);
-    SetPinHigh(GPIO_Latch);
-
-    SPI.begin();
-    SPI.setDataMode(SPI_MODE0);
-    SPI.setBitOrder(MSBFIRST);
-    SPI.setClockDivider(SPI_CLOCK_DIV16);
-
-    // SPI.begin() claims GPIO12 as HSPI MISO (SPECIAL), which is the same pin we
-    // use for GPIO_Blank. We only shift data out, so reclaim it as a plain output
-    // or the blank/PWM signal never reaches the pin.
-    pinMode(GPIO_Blank, OUTPUT);
-    SetPinLow(GPIO_Blank);
-
-    if (currentDimmingStep > MaxDimmingSteps)
-        currentDimmingStep = MaxDimmingSteps;
+    InitializeBus();
 
     ShiftBlank();
 
@@ -41,8 +21,7 @@ void DisplayIV4::OnTick(uint8_t displayModeDelay)
     if (displayModeDelay == 0)
         displayModeDelay = 1;
 
-    // Runs even when nothing is scrolling: this advances the frame timing. The
-    // shift register refresh itself happens in OnTimer.
+    // Drives the fade timing; the shift register refresh is in OnTimer.
     AdvanceTransition();
 
     if (!useDisplayText)
@@ -63,7 +42,7 @@ void DisplayIV4::OnTick(uint8_t displayModeDelay)
             if (msSinceScrollTick >= ScrollEndDelayMs) {
                 // Loop back to the start of the text (an instant cut, not a fade).
                 BuildDisplayTextFromBeginning();
-                CommitFrame((const byte*)displayData);
+                CommitVisible();
                 textOffset = 0;
                 msSinceScrollTick = 0;
                 isScrolling = false;
@@ -73,35 +52,12 @@ void DisplayIV4::OnTick(uint8_t displayModeDelay)
                 msSinceScrollTick = 0;
                 textOffset++;
                 InternalShiftDigit(displayText[Digits - 1 + textOffset]);
-                CommitFrame((const byte*)displayData);
+                CommitVisible();
             }
         }
     } else if (msSinceScrollTick >= ScrollStartDelayMs) {
         isScrolling = true;
         msSinceScrollTick = 0;
-    }
-}
-
-void DisplayIV4::SetTransition(DisplayTransition type)
-{
-    transitionType = type;
-
-    // Switching to instant cuts: finish anything in flight so the tubes don't
-    // get stuck part-way through a transition.
-    if (type == DisplayTransition::None)
-    {
-        if (crossfading)
-        {
-            crossfading = false;
-            CommitFrame(dissolveTo);
-        }
-        if (transitionPhase != TransitionPhase::Idle)
-        {
-            transitionPhase = TransitionPhase::Idle;
-            CommitFrame(pendingFrame);
-        }
-        brightness = MaxBrightness;
-        pwmAccumulator = 0;
     }
 }
 
@@ -237,194 +193,6 @@ void DisplayIV4::InternalShiftTimeComponent(int number, bool displayZeroFirstDig
 
     uint32_t secondDigit = TubeDigit[number % 10];
     InternalShiftDigit(secondDigit);
-}
-
-void DisplayIV4::CommitFrame(const byte* frame)
-{
-    SetPinLow(GPIO_Latch);
-
-    for (volatile int i = 0; i < DisplayBytes; i++)
-        SPI.transfer(frame[i]);
-
-    SetPinHigh(GPIO_Latch);
-
-    memcpy(lastLatchedFrame, frame, DisplayBytes);
-    lastLatchedValid = true;
-}
-
-void DisplayIV4::ClearBuffer()
-{
-    for (size_t i = 0; i < DisplayBytes; i++)
-        displayData[i] = 0b00000000;
-}
-
-void DisplayIV4::PresentFrame()
-{
-    if (transitionType == DisplayTransition::None || !lastLatchedValid)
-    {
-        CommitFrame((const byte*)displayData);
-        return;
-    }
-
-    // A transition is already running: chase the newest target instead of
-    // restarting, so a ticking clock doesn't reset the effect.
-    if (crossfading)
-    {
-        if (memcmp(dissolveTo, (const byte*)displayData, DisplayBytes) != 0)
-            memcpy(dissolveTo, (const byte*)displayData, DisplayBytes);
-        return;
-    }
-
-    if (transitionPhase != TransitionPhase::Idle)
-    {
-        if (memcmp(pendingFrame, (const byte*)displayData, DisplayBytes) != 0)
-            memcpy(pendingFrame, (const byte*)displayData, DisplayBytes);
-        return;
-    }
-
-    if (memcmp(lastLatchedFrame, (const byte*)displayData, DisplayBytes) == 0)
-        return; // Already showing this.
-
-    // Rising out of a blank frame there's nothing to cross-fade from, and the
-    // boot and mode-start paths write their message right before a blocking
-    // network step. Show it at once so it isn't stuck invisible until it returns.
-    if (IsFrameBlank(lastLatchedFrame))
-    {
-        CommitFrame((const byte*)displayData);
-        return;
-    }
-
-    if (ChangedTubeCount(lastLatchedFrame, (const byte*)displayData) <= CrossFadeMaxTubes)
-    {
-        // Cross-fade: OnTick alternates the two frames so only the changed tubes
-        // blend and the rest stay steady.
-        memcpy(dissolveFrom, lastLatchedFrame, DisplayBytes);
-        memcpy(dissolveTo, (const byte*)displayData, DisplayBytes);
-        crossFadeDuty = 0;
-        crossFadeAccumulator = 0;
-        brightness = MaxBrightness;   // make sure the blank pin is fully open
-        crossfading = true;
-        transitionStartMs = millis();
-    }
-    else
-    {
-        // Big change: global fade through black.
-        memcpy(pendingFrame, (const byte*)displayData, DisplayBytes);
-        transitionPhase = TransitionPhase::FadeOut;
-        transitionStartMs = millis();
-        fadeStartBrightness = brightness;
-    }
-}
-
-bool DisplayIV4::IsFrameBlank(const byte* frame)
-{
-    for (size_t i = 0; i < DisplayBytes; i++)
-        if (frame[i] != 0)
-            return false;
-
-    return true;
-}
-
-// Bits are laid out little-endian across the 20-byte buffer, one 20-bit field per
-// tube. Only used to compare frames, so the physical order doesn't matter, just
-// that it is consistent.
-uint32_t DisplayIV4::ExtractTube(const byte* frame, int tube)
-{
-    uint32_t value = 0;
-    int base = tube * 20;
-    for (int bit = 0; bit < 20; bit++)
-    {
-        int p = base + bit;
-        if (frame[p >> 3] & (1 << (p & 7)))
-            value |= (1u << bit);
-    }
-    return value;
-}
-
-int DisplayIV4::ChangedTubeCount(const byte* a, const byte* b)
-{
-    int changed = 0;
-    for (int tube = 0; tube < Digits; tube++)
-        if (ExtractTube(a, tube) != ExtractTube(b, tube))
-            changed++;
-    return changed;
-}
-
-void DisplayIV4::AdvanceTransition()
-{
-    uint32_t elapsed = millis() - transitionStartMs;
-
-    if (crossfading)
-    {
-        if (elapsed >= CrossFadeDurationMs)
-        {
-            crossfading = false;
-            CommitFrame(dissolveTo);
-        }
-        else
-        {
-            crossFadeDuty = (uint8_t)((uint32_t)CrossFadeLevels * elapsed / CrossFadeDurationMs);
-
-            // Latch old or new this tick. At the loop rate (~1ms) this leans on
-            // persistence of vision; unchanged tubes are identical in both
-            // frames, so they stay rock steady while only the changed ones blend.
-            crossFadeAccumulator += crossFadeDuty;
-            const byte* frame = dissolveFrom;
-            if (crossFadeAccumulator >= CrossFadeLevels)
-            {
-                crossFadeAccumulator -= CrossFadeLevels;
-                frame = dissolveTo;
-            }
-            CommitFrame(frame);
-        }
-        return;
-    }
-
-    if (transitionPhase == TransitionPhase::FadeOut)
-    {
-        if (elapsed >= FadeOutDurationMs)
-        {
-            // Fully blanked: swap in the new frame, then brighten it.
-            brightness = 0;
-            CommitFrame(pendingFrame);
-            transitionPhase = TransitionPhase::FadeIn;
-            transitionStartMs = millis();
-            fadeStartBrightness = 0;
-        }
-        else
-        {
-            brightness = (uint8_t)((uint32_t)fadeStartBrightness * (FadeOutDurationMs - elapsed) / FadeOutDurationMs);
-        }
-    }
-    else if (transitionPhase == TransitionPhase::FadeIn)
-    {
-        if (elapsed >= FadeInDurationMs)
-        {
-            brightness = MaxBrightness;
-            transitionPhase = TransitionPhase::Idle;
-        }
-        else
-        {
-            brightness = (uint8_t)((uint32_t)MaxBrightness * elapsed / FadeInDurationMs);
-        }
-    }
-}
-
-// Timer ISR. Only drives the blank pin: a GPIO register write is safe here,
-// whereas the SPI library lives in flash and calling it from the timer1 NMI
-// resets the chip (the same reason IV-6/IV-12 dimming is unreliable).
-void IRAM_ATTR DisplayIV4::OnTimer()
-{
-    pwmAccumulator += brightness;
-    if (pwmAccumulator >= MaxBrightness)
-    {
-        pwmAccumulator -= MaxBrightness;
-        SetPinLow(GPIO_Blank);
-    }
-    else
-    {
-        SetPinHigh(GPIO_Blank);
-    }
 }
 
 void DisplayIV4::BuildDisplayTextFromBeginning()
