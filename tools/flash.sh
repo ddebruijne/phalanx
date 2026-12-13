@@ -27,10 +27,20 @@ fi
 [ -f "$BIN" ] || die "No binary at $BIN. Run tools/build.sh (or pass --build)."
 
 log "Flashing $BIN to $SERIAL_PORT @ $SERIAL_BAUD"
-run_on_device "$ESPTOOL" \
+if ! run_on_device "$ESPTOOL" \
   --chip esp8266 \
   --port "$SERIAL_PORT" \
   --baud "$SERIAL_BAUD" \
-  write-flash 0x0 "$BIN"
+  write-flash 0x0 "$BIN"; then
+  # Some boards (e.g. ESP8285H16) fail the stub flasher's read-back verify even
+  # though the write is fine. Retry with the ROM flasher, which is slower.
+  warn "Stub flasher failed, retrying with the ROM flasher"
+  run_on_device "$ESPTOOL" \
+    --chip esp8266 \
+    --port "$SERIAL_PORT" \
+    --baud "$SERIAL_BAUD" \
+    --no-stub \
+    write-flash --no-compress 0x0 "$BIN"
+fi
 
 log "Flash complete."
