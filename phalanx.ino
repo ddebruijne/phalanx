@@ -35,6 +35,7 @@ const String deviceName = "Noctiluca";
 #include "DeviceModeNormal.h"
 #include "DeviceModeSerialText.h"
 #include "DeviceModeStockTicker.h"
+#include "DeviceModeDemo.h"
 
 DeviceMode *deviceMode = nullptr;
 ESP8266WebServer webServer(PORT);
@@ -379,6 +380,11 @@ void setDeviceMode(EDeviceMode newMode)
 			deviceMode = new DeviceModeStockTicker();
 			break;
 		}
+		case EDeviceMode::Demo:
+		{
+			deviceMode = new DeviceModeDemo();
+			break;
+		}
 		case EDeviceMode::Config:
 		{
 			deviceMode = new DeviceModeConfig(&deviceName);
@@ -449,6 +455,11 @@ bool handleCommand(String str)
 		else if (suffix.equals("config"))
 		{
 			setDeviceMode(EDeviceMode::Config);
+			Serial.println("[OK]");
+		}
+		else if (suffix.equals("demo"))
+		{
+			setDeviceMode(EDeviceMode::Demo);
 			Serial.println("[OK]");
 		}
 		else

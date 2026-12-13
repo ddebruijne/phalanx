@@ -127,6 +127,25 @@ void DisplayIV6::ShiftBlank()
     PresentFrame();
 }
 
+// One raw byte pattern per tube. Uses the same reverse mapping as ShiftText, so
+// patterns[0] lands on the leftmost tube.
+void DisplayIV6::ShiftTubes(const uint32_t* patterns, int count)
+{
+    for (int tube = 0; tube < Digits; tube++)
+        displayData[Digits - 1 - tube] = (tube < count) ? (byte)patterns[tube] : 0;
+
+    PresentFrame();
+}
+
+// Bar level lights bits 1..7 progressively (bit0 is the dot).
+uint32_t DisplayIV6::BarMask(int level)
+{
+    uint32_t mask = 0;
+    for (int i = 0; i < level && i < 7; i++)
+        mask |= (1u << (i + 1));
+    return mask;
+}
+
 void DisplayIV6::InternalShiftTimeComponent(int number, bool displayZeroFirstDigit, bool dotOnSecondDigit)
 {
     if (number > 99 || number < 0)

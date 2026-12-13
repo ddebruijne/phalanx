@@ -17,6 +17,7 @@ Firmware designed for projects with an ESP-M2 driving VFD or Nixie vacuum tubes
   * Toggle first zero display if first digit ("07:13:09" vs " 7:13: 9")
   * Active Hours (tubes on between hours x and y)
 - Cross-fade between display states (changed tubes morph, the rest stay lit)
+- Demo animations (spectrum, wave, scanner, blink, pulse) via `[MODE] demo`
 - Live updating config (except WiFi, needs a power cycle)
 - Shifting and scrolling text
 
@@ -38,6 +39,7 @@ At 115200 baud, send a line beginning with `[`. Useful for switching modes witho
 - `[MODE] normal` - switch to the clock
 - `[MODE] config` - switch to config mode and broadcast the setup AP (note: if the saved network is reachable, self-heal switches straight back to the clock)
 - `[MODE] serial` - switch to serial text mode
+- `[MODE] demo` - segment animation demo (attract mode)
 - `[TRANS] fade` - fade between display changes (default)
 - `[TRANS] none` - instant cuts, the old behaviour
 

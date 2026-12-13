@@ -31,6 +31,11 @@ public:
     void ShiftRaw(byte data[]);
     void ShiftText(String text);
     void ShiftBlank();
+    int TubeCount() { return Digits; }
+    int TubeBits() { return 8; }
+    void ShiftTubes(const uint32_t* patterns, int count);
+    int BarLevels() { return 7; }
+    uint32_t BarMask(int level);
 
 private:
     void InternalShiftTimeComponent(int number, bool displayZeroFirstDigit, bool dotOnSecondDigit);

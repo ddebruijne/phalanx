@@ -45,6 +45,11 @@ public:
     void ShiftRaw(byte data[]);
     void ShiftText(String text);
     void ShiftBlank();
+    int TubeCount() { return Digits; }
+    int TubeBits() { return 20; }
+    void ShiftTubes(const uint32_t* patterns, int count);
+    int BarLevels();
+    uint32_t BarMask(int level);
 
 private:
     void InternalShiftDigit(const uint32_t &tubeDigit); // Shifts one value from TubeDigit or CharMap

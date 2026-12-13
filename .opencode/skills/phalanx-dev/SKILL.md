@@ -50,8 +50,8 @@ after logging in. This is why the harness can flash without a re-login.
   IV-12 use one byte per tube; IV-6 rotates the time position and keeps its colon
   dot on, IV-12 is fixed. `InitializeBus()` holds GPIO12 low as an enable (the
   IV-4 needs it; dimming no longer uses the blank pin).
-- Device modes (`DeviceModeNormal`, `Config`, `SerialText`, `StockTicker`) are
-  swapped in `setDeviceMode()` in `phalanx.ino`.
+- Device modes (`DeviceModeNormal`, `Config`, `SerialText`, `StockTicker`,
+  `Demo`) are swapped in `setDeviceMode()` in `phalanx.ino`.
 - Serial commands are handled in `handleCommand()`; a line starting with `[` is a
   command. `[MODE] normal|config|serial`, `[TRANS] fade|none`.
 
@@ -70,6 +70,20 @@ step aren't stuck invisible. IV-4 gates its text scroll on `IsTransitioning()`.
 
 Tunables in `DisplayShiftRegister.h`: `CrossFadeDurationMs`, `CrossFadeLevels`,
 `FadeOutDurationMs`, `FadeInDurationMs`, `PwmPeriod`.
+
+## Animations
+
+`DeviceModeDemo` (`[MODE] demo`) cycles segment animations. It draws through two
+display hooks, so it stays geometry-agnostic:
+
+- `TubeCount()` / `ShiftTubes(patterns, count)`: a raw segment pattern per tube,
+  leftmost first. IV-4 patterns are 20-bit (18 segments and two dots, the packing
+  is 20-bit not byte-aligned); IV-6 and IV-12 are one byte per tube.
+- `BarLevels()` / `BarMask(level)`: the segment pattern for a bar height, from the
+  display's own layout. The IV-4 order is bottom-up: the dots, then F E,
+  G P R S D, N O, H K L M C, A B. IV-6/IV-12 light bits 1..7.
+
+The mode turns transitions off while it runs and restores them on exit.
 
 ## The timer ISR and SPI
 

@@ -109,6 +109,58 @@ void DisplayIV4::ShiftBlank()
     PresentFrame();
 }
 
+// Draw one raw 20-bit segment pattern per tube, leftmost first. Shifting the
+// patterns in, the same way the time is, keeps the bit packing correct.
+void DisplayIV4::ShiftTubes(const uint32_t* patterns, int count)
+{
+    useDisplayText = false;
+
+    for (int tube = 0; tube < Digits; tube++)
+    {
+        uint32_t pattern = (tube < count) ? patterns[tube] : 0;
+        InternalShiftDigit(pattern);
+    }
+
+    PresentFrame();
+}
+
+// Bottom-to-top segment order for bar-style animations, from the IV-4 layout:
+// dots, F/E, then G P R S D, then N O, then H K L M C, then A/B. Cumulative
+// masks so level N lights the first N groups.
+static const uint32_t Iv4BarMasks[19] = {
+    0x00000, // empty
+    0x00001, // LDP
+    0x00101, // + RDP
+    0x00105, // + F
+    0x00145, // + E
+    0x00147, // + G
+    0x0014F, // + P
+    0x0015F, // + R
+    0x0017F, // + S
+    0x001FF, // + D
+    0x081FF, // + N
+    0x089FF, // + O
+    0x289FF, // + H
+    0x2C9FF, // + K
+    0x2E9FF, // + L
+    0x2F9FF, // + M
+    0x2FBFF, // + C
+    0x3FBFF, // + A
+    0x3FFFF, // + B (all segments)
+};
+
+int DisplayIV4::BarLevels()
+{
+    return 18;
+}
+
+uint32_t DisplayIV4::BarMask(int level)
+{
+    if (level < 0) level = 0;
+    if (level > 18) level = 18;
+    return Iv4BarMasks[level];
+}
+
 void DisplayIV4::InternalShiftDigit(const uint32_t &tubeDigit)
 {
     /*  

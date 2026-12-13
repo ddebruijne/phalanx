@@ -38,6 +38,17 @@ public:
     virtual void ShiftBlank() = 0;
     virtual void SetDimmingStep(int value) { currentDimmingStep = value; };
     virtual void SetTransition(DisplayTransition type) {};   // no-op unless the display supports transitions
+
+    // Animation support: draw a raw segment pattern per tube. Used by the demo
+    // mode; each display maps the bits onto its own segments.
+    virtual int TubeCount() { return 0; }
+    virtual int TubeBits() { return 0; }
+    virtual void ShiftTubes(const uint32_t* patterns, int count) {};
+
+    // Bar-graph support for the demo animations: level 0..BarLevels maps to a
+    // segment pattern built from the display's own geometry.
+    virtual int BarLevels() { return 0; }
+    virtual uint32_t BarMask(int level) { return 0; }
 };
  
 

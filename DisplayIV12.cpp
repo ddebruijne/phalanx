@@ -77,3 +77,21 @@ void DisplayIV12::ShiftBlank()
 
     PresentFrame();
 }
+
+// One raw byte pattern per tube, patterns[0] leftmost (same mapping as ShiftText).
+void DisplayIV12::ShiftTubes(const uint32_t* patterns, int count)
+{
+    for (int tube = 0; tube < Digits; tube++)
+        displayData[Digits - 1 - tube] = (tube < count) ? (byte)patterns[tube] : 0;
+
+    PresentFrame();
+}
+
+// Bar level lights bits 1..7 progressively (bit0 is the dot).
+uint32_t DisplayIV12::BarMask(int level)
+{
+    uint32_t mask = 0;
+    for (int i = 0; i < level && i < 7; i++)
+        mask |= (1u << (i + 1));
+    return mask;
+}
