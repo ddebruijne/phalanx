@@ -47,6 +47,19 @@ The transition setting is not persisted; it resets to `fade` on reboot.
 
 <br />
 
+## Development
+Build, flash, and monitor scripts live in `tools/` and install into `.tools/`
+(gitignored, nothing system-wide). See `tools/README.md`.
+
+```sh
+tools/setup.sh             # once: arduino-cli, esp8266 core, esptool
+tools/build.sh             # -> .tools/out/phalanx.ino.bin
+tools/flash.sh --build     # compile, then flash
+tools/monitor.sh -t 10     # read the serial console
+```
+
+<br />
+
 ## Backlog, idea list
 - Spotify display time improvements, so it doesn't lag during web request.
 - DisplayBase add ShiftMusicTime to shift HHH:SS for music.
