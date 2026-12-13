@@ -40,6 +40,10 @@ At 115200 baud, send a line beginning with `[`. Useful for switching modes witho
 - `[MODE] normal` - switch to the clock
 - `[MODE] config` - switch to config mode and broadcast the setup AP (note: if the saved network is reachable, self-heal switches straight back to the clock)
 - `[MODE] serial` - switch to serial text mode
+- `[TRANS] fade` - fade between display changes (default)
+- `[TRANS] none` - instant cuts, the old behaviour
+
+The transition setting is not persisted; it resets to `fade` on reboot.
 
 <br />
 

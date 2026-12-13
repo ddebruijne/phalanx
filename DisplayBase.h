@@ -3,6 +3,14 @@
 
 #include <Arduino.h>
 
+// How a display moves from one frame to the next. Displays implement the ones
+// they support; anything unsupported can fall back to None.
+enum class DisplayTransition
+{
+    None,   // Instant cut, the old behaviour
+    Fade,   // Dim the current frame to black, swap, then brighten the new one
+};
+
 class DisplayBase
 {
 public:
@@ -29,6 +37,7 @@ public:
     virtual void ShiftText(String text) = 0;
     virtual void ShiftBlank() = 0;
     virtual void SetDimmingStep(int value) { currentDimmingStep = value; };
+    virtual void SetTransition(DisplayTransition type) {};   // no-op unless the display supports transitions
 };
  
 

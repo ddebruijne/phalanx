@@ -22,7 +22,7 @@ union iv4Data { uint32_t int32; uint8_t int8[4]; };
 class DisplayIV4 : public DisplayBase
 {
 public:
-    const bool RequiresTimer = false;
+    const bool RequiresTimer = true;
 
 protected:
     const int Digits = 8;
@@ -43,22 +43,74 @@ protected:
     int maxOffset = 0;
     int msSinceScrollTick = 0;
 
+    // Transition engine.
+    //
+    // The main loop owns the shift register (SPI + latch). The timer ISR only
+    // drives the blank pin, because that is the one thing that must be timely and
+    // it is safe from the ISR: it touches a GPIO register, no flash. (Calling the
+    // SPI library from the timer1 NMI ISR resets the chip, which is also why
+    // IV-6/IV-12 dimming is unreliable on this core.) Both transitions are timed
+    // off millis() from OnTick.
+    //
+    // Small changes (a digit or two, e.g. the clock ticking) cross-fade: OnTick
+    // alternately latches the old and new frame, so only the tubes that differ
+    // animate and the rest stay perfectly steady. Big changes (a mode switch) use
+    // a global fade through black on the blank pin.
+    enum class TransitionPhase { Idle, FadeOut, FadeIn };
+
+    static constexpr uint8_t PwmPeriod = 32;        // ISR ticks per PWM cycle (~156Hz at 200us)
+    static constexpr uint8_t MaxBrightness = PwmPeriod;
+    static constexpr uint8_t CrossFadeLevels = 16;  // cross-fade steps (fewer = less flicker, chunkier blend)
+    const uint16_t FadeOutDurationMs = 140;
+    const uint16_t FadeInDurationMs = 200;
+    const uint16_t CrossFadeDurationMs = 240;
+    const int CrossFadeMaxTubes = 4;                // more changed tubes than this -> through-black
+
+    DisplayTransition transitionType = DisplayTransition::Fade;
+    TransitionPhase transitionPhase = TransitionPhase::Idle;
+    uint32_t transitionStartMs = 0;
+
+    // Through-black global fade (blank-pin brightness, driven by the ISR).
+    volatile uint8_t brightness = MaxBrightness;    // 0..MaxBrightness
+    uint8_t fadeStartBrightness = MaxBrightness;
+    volatile uint16_t pwmAccumulator = 0;
+
+    // Cross-fade (changed tubes only): OnTick alternately latches these frames.
+    bool crossfading = false;
+    uint8_t crossFadeDuty = 0;                      // 0 = all dissolveFrom, CrossFadeLevels = all dissolveTo
+    uint16_t crossFadeAccumulator = 0;
+    byte dissolveFrom[20];
+    byte dissolveTo[20];
+
+    byte lastLatchedFrame[20];  // what the shift register shows
+    byte pendingFrame[20];      // through-black fade target
+    bool lastLatchedValid = false;
+
 public:
     bool Initialize();
-    void OnTimer() {};
+    void IRAM_ATTR OnTimer();   // blank-pin PWM only
     void OnTick(uint8_t displayModeDelay);
     void ShiftCurrentTimeFull(int hour, int minute, int second, bool displayZeroFirstDigit);
     void ShiftCurrentTime(int hour, int minute, int second, bool displayZeroFirstDigit);
     void ShiftRaw(byte data[]);
     void ShiftText(String text);
     void ShiftBlank();
+    void SetTransition(DisplayTransition type);
 
 private:
     void InternalShiftDigit(const uint32_t &tubeDigit); // Shifts one value from TubeDigit or CharMap
     void InternalShiftTimeComponent(int number, bool displayZeroFirstDigit); // Shifts a digit, optionally prefixing a 0 if < 10
-    void InternalCommit(); // Submits the data from DisplayData into the shift register
+    void CommitFrame(const byte* frame); // Latch a frame to the shift register and record it
     void ResetDisplayText(String input);
-    void InternalShiftDisplayTextFromBeginning();
+    void BuildDisplayTextFromBeginning(); // Fills displayData with the text frame at offset 0
+
+    void PresentFrame();     // Show the current displayData, cross-fading or fading
+    void ClearBuffer();      // Zeroes displayData without touching the hardware
+    bool IsFrameBlank(const byte* frame);
+    uint32_t ExtractTube(const byte* frame, int tube);
+    int ChangedTubeCount(const byte* a, const byte* b);
+    void AdvanceTransition();
+    bool IsTransitioning() { return crossfading || transitionPhase != TransitionPhase::Idle; }
 };
 
 const uint32_t TubeDigit[10] = {

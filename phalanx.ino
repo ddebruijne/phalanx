@@ -502,6 +502,21 @@ bool handleCommand(String str)
 		else
 			Serial.println("Invalid mode: " + suffix);
 	} 
+	else if (command.equals("TRANS"))
+	{
+		if (suffix.equals("fade"))
+		{
+			display.SetTransition(DisplayTransition::Fade);
+			Serial.println("[OK]");
+		}
+		else if (suffix.equals("none"))
+		{
+			display.SetTransition(DisplayTransition::None);
+			Serial.println("[OK]");
+		}
+		else
+			Serial.println("Invalid transition: " + suffix);
+	}
 	else
 		Serial.println("Invalid command: " + command);
 
