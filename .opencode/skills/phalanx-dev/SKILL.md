@@ -60,12 +60,33 @@ Three things that are easy to get wrong here:
    core GPIO12 is also HSPI MISO, so `SPI.begin()` takes the pin. `Initialize()`
    re-runs `pinMode(GPIO_Blank, OUTPUT)` after `SPI.begin()` to reclaim it. Remove
    that and the blank signal never reaches the pin.
-2. SPI must stay in the main loop. Calling the SPI library from the timer1 NMI
-   ISR (`OnTimer`) resets the chip, so the ISR only writes the GPIO register for
-   the blank pin. This is also why IV-6/IV-12 dimming (which does SPI in
-   `OnTimer`) is unreliable, and is a candidate for the occasional-reset bug.
+2. SPI must stay in the main loop. The timer1 callback runs with interrupts
+   forced off (`xt_rsil(15)` inside the core's `timer1_isr_handler`), and there
+   the SPI busy bit never clears, so any polled transfer spins until the
+   watchdog resets the chip. It is not about flash vs IRAM; a pure register
+   write hangs the same way. See the trap section below.
 3. `PresentFrame()` skips the fade out of a blank frame, so boot messages shown
    right before a blocking network step aren't stuck invisible.
 
 Tunables in `DisplayIV4.h`: `CrossFadeDurationMs`, `CrossFadeLevels`,
 `CrossFadeMaxTubes`, `FadeOutDurationMs`, `FadeInDurationMs`.
+
+## Trap: never touch SPI from the timer ISR
+
+Reproduced on hardware with a throwaway sketch (timer1 attached at 200us):
+
+- ISR writes 20 register-level SPI bytes (`SPI1W0`, `SPI1CMD`) with no wait:
+  runs fine, ~5000 ticks/s, no reset.
+- The same writes with `while (SPI1CMD & SPIBUSY) {}` around them: hangs,
+  watchdog reset.
+- The library `SPI.transfer()` (flash resident, same busy-wait): hangs too.
+
+The completion poll never returns because the callback runs with interrupts
+disabled. So `OnTimer` must not touch SPI at all; only GPIO register writes (the
+blank pin) are safe there.
+
+This is why IV-6 and IV-12 dimming, which writes zero frames from `OnTimer`,
+resets, and it is the leading suspect for the "occasional reset" bug in the
+README. The fix is to move their SPI into the main loop like IV-4: latch frames
+from the loop, use the timer only for the blank pin. Dimming then becomes
+blank-pin PWM, so those boards need the blank pin (GPIO12) wired to the driver.
