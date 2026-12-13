@@ -16,7 +16,6 @@ Firmware designed for projects with an ESP-M2 driving VFD or Nixie vacuum tubes
   * Toggle seconds display
   * Toggle first zero display if first digit ("07:13:09" vs " 7:13: 9")
   * Active Hours (tubes on between hours x and y)
-- Spotify Now Playing - Can display the progress in the song you're currently listening to
 - Live updating config (except WiFi, needs a power cycle)
 - Shifting text (IV-6)
 
@@ -30,8 +29,6 @@ Firmware designed for projects with an ESP-M2 driving VFD or Nixie vacuum tubes
 5. Phalanx will attempt to connect to your network and the internet. "CONN..." is displayed.
    1. If "CONF..." is displayed, the network or internet connection failed. It keeps retrying the saved network in the background and switches to the clock automatically once the network is reachable, so a power cycle is not needed. If it never connects, go back to step 2 and check the credentials.
 6. Done! The current time should now be displayed.
-
-Spotify setup is only available if you are already connected to a network. <br/>Visit http://phalanx.local/ again from your network or use a networking tool like Fing to find the IP address.
 
 <br />
 
@@ -61,7 +58,6 @@ tools/monitor.sh -t 10     # read the serial console
 <br />
 
 ## Backlog, idea list
-- Spotify display time improvements, so it doesn't lag during web request.
 - DisplayBase add ShiftMusicTime to shift HHH:SS for music.
 - defining & writing text string to display
 - date display (at x intervals)
@@ -91,7 +87,6 @@ tools/monitor.sh -t 10     # read the serial console
 - [ESP8266WiFi](https://arduino-esp8266.readthedocs.io/en/latest/esp8266wifi/readme.html)
 - [ESP8266Ping](https://github.com/dancol90/ESP8266Ping)
 - [ESP_EEPROM](https://www.arduino.cc/reference/en/libraries/esp_eeprom/) / [Sample](https://github.com/jwrw/ESP_EEPROM/blob/master/examples/ESP_EEPROM_Simple/ESP_EEPROM_Simple.ino)
-- [SpotifyArduino](https://github.com/witnessmenow/spotify-api-arduino), modified getCurrentlyPlaying function to pass in CurrentlyPlaying class ref instead of callback.
 
 <br />
 
@@ -108,8 +103,6 @@ Is a file not included in source control to contain the following variables:
 #ifndef SECRET_H
 #define SECRET_H
 
-const char SpotifyClientId[] = "";
-const char SpotifyClientSecret[] = "";
 const char TwelveDataSecret[] = "";
 
 #endif // SECRET_H

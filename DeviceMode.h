@@ -10,17 +10,15 @@ enum EDeviceMode
     Unknown,
     Config,
     Normal,
-    Spotify,
     SerialText,
     StockTicker,
 };
 
-static String DeviceModeString[6]
+static String DeviceModeString[5]
 {
     String("Unknown"),
     String("Config"),
     String("Normal"),
-    String("Spotify"),
     String("SerialText"),
     String("StockTicker"),
 };

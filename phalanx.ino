@@ -27,14 +27,12 @@ const String deviceName = "Noctiluca";
 #include <ESP_EEPROM.h>
 #include <ESP8266TimerInterrupt.h>
 #include <ESP8266Ping.h>
-#include <SpotifyArduino.h>
 
 #include "EEPROMData.h"
 #include "constants.h"
 #include "DeviceMode.h"
 #include "DeviceModeConfig.h"
 #include "DeviceModeNormal.h"
-#include "DeviceModeSpotify.h"
 #include "DeviceModeSerialText.h"
 #include "DeviceModeStockTicker.h"
 
@@ -42,8 +40,6 @@ DeviceMode *deviceMode = nullptr;
 ESP8266WebServer webServer(PORT);
 EEPROMData saveData;
 ESP8266Timer displayTimer;
-WiFiClientSecure spotifyWebClient;
-SpotifyArduino *spotify = nullptr;
 bool doTick = false;
 bool lastKnownInternetConnectedState = false;
 String serialIn;
@@ -73,11 +69,6 @@ void handleRoot()
 	str += deviceName;
 	str += " Config</h1>Current Connection Status: ";
 	str += WifiStatusCode[WiFi.status()];
-
-#if DEBUGMODE != 0
-	str += "<br/>Spotify Refresh Token: ";
-	str += saveData.spotifyRefreshToken;
-#endif
 
 	str += "<br/><h2>WiFi</h2><form action=\"/save\" method=\"POST\">";
 	str += "Select new network: <select name=\"newnetwork\">" + generateWlanDropdownOptions() + "</select>";
@@ -130,18 +121,6 @@ void handleRoot()
 	str += " - Equal numbers mean always visible. Don't use this for tube preservation, they are always powered.";
 
 	str += "<br/><br/><input type=\"submit\" value=\"Save\"></form>";
-
-	// str += "<br/><br/><br/>";
-	// if (deviceMode->GetDeviceMode() != EDeviceMode::Config)
-	// {
-	// 	String authUri;
-	// 	SpotifyApiConstants::GetAuthUri(authUri);
-	// 	str += "<p><a href=\"" + authUri + "\">Attempt Spotify Auth</a></p>";
-
-	// 	// We only have 2 modes, normal is the default. Don't bother switching if we don't have a refresh token.
-	// 	if (strlen(saveData.spotifyRefreshToken) > 5)
-	// 		str += "<p><a href=\"/toggleMode\">Toggle Device Mode</a> - Current Device Mode: " + DeviceModeString[deviceMode->GetDeviceMode()] + "</p>";
-	// }
 
 	str += "</body></html>";
 
@@ -212,28 +191,6 @@ void handleSave()
 	EEPROM.commit();
 
 	display.SetDimmingStep(saveData.dimmingStep);
-
-	webServer.sendHeader("Location","/"); 
-	webServer.send(303);
-}
-
-void handleSpotifyAuth()
-{
-	const char *refreshToken = NULL;
-	for (uint8_t i = 0; i < webServer.args(); i++)
-		if (webServer.argName(i) == "code")
-			refreshToken = spotify->requestAccessTokens(webServer.arg(i).c_str(), SpotifyApiConstants::CallbackUri);	// yeah, this actually returns the refresh token!
-
-	if (refreshToken == NULL)
-	{
-		webServer.send(404, "text/plain", "Failed to load token, check serial monitor");
-		return;
-	}
-
-	strcpy(saveData.spotifyRefreshToken, refreshToken);
-	saveData.initialized = true;
-	EEPROM.put(0, saveData);
-	EEPROM.commit();
 
 	webServer.sendHeader("Location","/"); 
 	webServer.send(303);
@@ -387,16 +344,6 @@ void toggleDeviceMode()
 			setDeviceMode(EDeviceMode::StockTicker);
 			break;
 		}
-		// case EDeviceMode::Spotify:
-		// {
-		// 	setDeviceMode(EDeviceMode::SerialText);
-		// 	break;
-		// }
-		// case EDeviceMode::SerialText:
-		// {
-		// 	setDeviceMode(EDeviceMode::Normal);
-		// 	break;
-		// }
 		case EDeviceMode::StockTicker:
 		{
 			setDeviceMode(EDeviceMode::Normal);
@@ -420,13 +367,6 @@ void setDeviceMode(EDeviceMode newMode)
 		case EDeviceMode::Normal:
 		{
 			deviceMode = new DeviceModeNormal();
-			break;
-		}
-		case EDeviceMode::Spotify:
-		{
-			deviceMode = new DeviceModeSpotify();
-			DeviceModeSpotify* dms = (DeviceModeSpotify*)deviceMode;
-			dms->spotify = spotify;
 			break;
 		}
 		case EDeviceMode::SerialText:
@@ -672,14 +612,6 @@ void setup()
 
 	}
 
-	// Create the Spotify client regardless of the starting mode, so a later
-	// switch into normal mode (including config self-heal) has it ready.
-	spotifyWebClient.setFingerprint(SPOTIFY_FINGERPRINT);
-	if (strlen(saveData.spotifyRefreshToken) > 5)
-		spotify = new SpotifyArduino(spotifyWebClient, SpotifyClientId, SpotifyClientSecret, saveData.spotifyRefreshToken);
-	else
-		spotify = new SpotifyArduino(spotifyWebClient, SpotifyClientId, SpotifyClientSecret);
-
 	deviceMode->SetDisplay(&display);
 	doTick = deviceMode->Start();
 
@@ -688,7 +620,6 @@ void setup()
 
 	webServer.on("/", HTTP_GET, handleRoot);
 	webServer.on("/save", HTTP_POST, handleSave);
-	webServer.on("/SpotifyCallback", handleSpotifyAuth);
 	webServer.on("/toggleMode", handleToggleMode);
 	webServer.onNotFound([](){
 		webServer.send(404, "text/plain", "404: Not found");

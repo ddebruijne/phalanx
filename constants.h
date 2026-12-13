@@ -61,23 +61,6 @@ static String WifiStatusCode[8]
     String("Not connected.")
 };
 
-class SpotifyApiConstants 
-{
-public:  
-    static constexpr char SpotifyScope[] = "user-read-playback-state";
-    static constexpr char CallbackUri[] = "http%3A%2F%2Fphalanx.local%2FSpotifyCallback";
-
-    static void GetAuthUri(String& str)
-    {
-        str = "https://accounts.spotify.com/authorize?client_id=";
-        str += SpotifyClientId;
-        str += "&response_type=code&redirect_uri=";
-        str += CallbackUri;
-        str += "&scope=";
-        str += SpotifyScope;
-    }
-};
-
 class TwelveDataConstants {
 public:
     static constexpr char apiBaseUrl[] = "api.twelvedata.com";

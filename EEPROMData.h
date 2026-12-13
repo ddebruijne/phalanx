@@ -22,7 +22,7 @@ public:
     bool time_displaySeconds;
 
     // Other
-    char spotifyRefreshToken[150];
+    char spotifyRefreshToken[150];   // unused, kept so the EEPROM layout doesn't shift
     char stockSymbols[3][8];
 
     EEPROMData()

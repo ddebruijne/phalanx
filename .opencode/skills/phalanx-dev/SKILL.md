@@ -43,8 +43,8 @@ after logging in. This is why the harness can flash without a re-login.
   IV-12 use one byte per tube; IV-6 rotates the time position and keeps its colon
   dot on, IV-12 is fixed. `InitializeBus()` holds GPIO12 low as an enable (the
   IV-4 needs it; dimming no longer uses the blank pin).
-- Device modes (`DeviceModeNormal`, `Config`, `SerialText`, `Spotify`,
-  `StockTicker`) are swapped in `setDeviceMode()` in `phalanx.ino`.
+- Device modes (`DeviceModeNormal`, `Config`, `SerialText`, `StockTicker`) are
+  swapped in `setDeviceMode()` in `phalanx.ino`.
 - Serial commands are handled in `handleCommand()`; a line starting with `[` is a
   command. `[MODE] normal|config|serial`, `[TRANS] fade|none`.
 
