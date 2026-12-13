@@ -27,12 +27,19 @@ Firmware designed for projects with an ESP-M2 driving VFD or Nixie vacuum tubes
 2. Connect to the wireless network that is set up
 3. Visit http://phalanx.local/ or http://192.168.0.1/ from your browser
 4. Enter wireless credentials and hit save
-5. Do a power cycle
-6. Phalanx will attempt to connect to your network and the internet. "CONN..." is displayed. 
-   1. If "CONF..." is displayed after a while, network or internet connection failed. Go back to step 2 or try again.
-7. Done! The current time should now be displayed.
+5. Phalanx will attempt to connect to your network and the internet. "CONN..." is displayed.
+   1. If "CONF..." is displayed, the network or internet connection failed. It keeps retrying the saved network in the background and switches to the clock automatically once the network is reachable, so a power cycle is not needed. If it never connects, go back to step 2 and check the credentials.
+6. Done! The current time should now be displayed.
 
 Spotify setup is only available if you are already connected to a network. <br/>Visit http://phalanx.local/ again from your network or use a networking tool like Fing to find the IP address.
+
+<br />
+
+## Serial commands
+At 115200 baud, send a line beginning with `[`. Useful for switching modes without a reboot:
+- `[MODE] normal` - switch to the clock
+- `[MODE] config` - switch to config mode and broadcast the setup AP (note: if the saved network is reachable, self-heal switches straight back to the clock)
+- `[MODE] serial` - switch to serial text mode
 
 <br />
 

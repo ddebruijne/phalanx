@@ -48,6 +48,10 @@ bool doTick = false;
 bool lastKnownInternetConnectedState = false;
 String serialIn;
 
+// A device mode can request a switch (e.g. config self-heal) by setting this;
+// the main loop applies it after the current mode's OnTick returns.
+EDeviceMode pendingDeviceMode = EDeviceMode::Unknown;
+
 /////////////////////////////////////////////////////////////////////////////
 // Events
 /////////////////////////////////////////////////////////////////////////////
@@ -259,34 +263,95 @@ void serialEvent()
 /////////////////////////////////////////////////////////////////////////////
 // Utility functions
 /////////////////////////////////////////////////////////////////////////////
-bool attemptConnectWLAN()
+void printVisibleNetworks(const char* tag)
 {
-	WiFi.begin(String(saveData.wifi_ssid), String(saveData.wifi_pass), 0, saveData.wifi_bssid, true);
-	uint8_t timeOutSeconds = 10;
-	uint8_t currentTimeOutSeconds = 0;
+	int found = WiFi.scanNetworks();
+	Serial.printf("[%s] scan found %d network(s):\n", tag, found);
+	for (int i = 0; i < found; i++)
+	{
+		const uint8_t* bssid = WiFi.BSSID(i);
+		bool bssidMatch = bssid != nullptr && memcmp(bssid, saveData.wifi_bssid, 6) == 0;
+		String ssid = WiFi.SSID(i);
+		Serial.printf("  %2d: \"%s\" BSSID %s ch %d RSSI %d enc %d%s%s\n",
+			i, ssid.length() ? ssid.c_str() : "<hidden>", WiFi.BSSIDstr(i).c_str(), WiFi.channel(i), WiFi.RSSI(i), (int)WiFi.encryptionType(i),
+			ssid == String(saveData.wifi_ssid) ? "  <-- SSID matches" : "",
+			bssidMatch ? "  <-- BSSID MATCHES SAVED AP" : "");
+	}
+	WiFi.scanDelete();
+}
 
-	// Waits for 10 seconds or until the device is connected.
-	while (WiFi.status() != WL_CONNECTED)
+// One connect attempt. Pass a BSSID to pin to a specific AP, or nullptr to let
+// the SDK pick any AP broadcasting the saved SSID. Waits up to 20s.
+bool tryConnect(const uint8_t* bssid, const char* label)
+{
+	if (bssid)
+		WiFi.begin(String(saveData.wifi_ssid), String(saveData.wifi_pass), 0, bssid, true);
+	else
+		WiFi.begin(String(saveData.wifi_ssid), String(saveData.wifi_pass));
+
+	uint8_t currentTimeOutSeconds = 0;
+	while (WiFi.status() != WL_CONNECTED && currentTimeOutSeconds < 20)
 	{
 		delay(1000);
 		currentTimeOutSeconds++;
-
-		if (currentTimeOutSeconds >= timeOutSeconds)
-			break;
+		int status = (int)WiFi.status();
+		Serial.printf("  [%s %us] WiFi.status() = %d (%s)\n", label, currentTimeOutSeconds, status, WifiStatusCode[status].c_str());
 	}
 
-	bool connected =  WiFi.status() == WL_CONNECTED;
-	if (!connected)
+	if (WiFi.status() == WL_CONNECTED)
 	{
-		WiFi.disconnect();
+		Serial.printf("[%s] connected. IP %s, gateway %s, RSSI %d dBm, channel %d\n",
+			label, WiFi.localIP().toString().c_str(), WiFi.gatewayIP().toString().c_str(), WiFi.RSSI(), WiFi.channel());
+		return true;
 	}
 
-	return connected;
+	// Read the status before disconnect() resets it to WL_DISCONNECTED.
+	int status = (int)WiFi.status();
+	Serial.printf("[%s] FAILED after %us. Final status: %d (%s)\n", label, currentTimeOutSeconds, status, WifiStatusCode[status].c_str());
+	WiFi.disconnect();
+	return false;
+}
+
+bool attemptConnectWLAN()
+{
+	Serial.printf("Connecting to SSID \"%s\" (passphrase %u chars)\n", saveData.wifi_ssid, strlen(saveData.wifi_pass));
+	Serial.printf("Saved BSSID: %02X:%02X:%02X:%02X:%02X:%02X\n",
+		saveData.wifi_bssid[0], saveData.wifi_bssid[1], saveData.wifi_bssid[2],
+		saveData.wifi_bssid[3], saveData.wifi_bssid[4], saveData.wifi_bssid[5]);
+
+	// Connect by SSID first. Pinning to the saved BSSID proved unreliable here
+	// (especially for hidden APs), so only fall back to it if this fails.
+	if (tryConnect(nullptr, "ssid-only"))
+		return true;
+
+	// Last resort: pin to the saved BSSID.
+	delay(200);
+	Serial.printf("Retrying with saved BSSID %02X:%02X:%02X:%02X:%02X:%02X...\n",
+		saveData.wifi_bssid[0], saveData.wifi_bssid[1], saveData.wifi_bssid[2],
+		saveData.wifi_bssid[3], saveData.wifi_bssid[4], saveData.wifi_bssid[5]);
+	if (tryConnect(saveData.wifi_bssid, "pinned"))
+		return true;
+
+	// Both failed: report what the radio can see, twice, to tell "AP absent"
+	// apart from "one scan happened to miss it".
+	Serial.printf("Looking for saved SSID \"%s\" (saved BSSID %02X:%02X:%02X:%02X:%02X:%02X):\n",
+		saveData.wifi_ssid,
+		saveData.wifi_bssid[0], saveData.wifi_bssid[1], saveData.wifi_bssid[2],
+		saveData.wifi_bssid[3], saveData.wifi_bssid[4], saveData.wifi_bssid[5]);
+	printVisibleNetworks("scan 1");
+	delay(3000);
+	printVisibleNetworks("scan 2, 3s later");
+	return false;
 }
 
 bool hasInternet()
 {
 	bool result = Ping.ping(IPAddress(8,8,8,8));
+	if (result)
+		Serial.printf("Ping to 8.8.8.8 replied (min %d ms / avg %d ms / max %d ms)\n", Ping.minTime(), Ping.averageTime(), Ping.maxTime());
+	else
+		Serial.println("Ping to 8.8.8.8 got no reply (ICMP blocked, or no route to the internet)");
+
 	if (result != lastKnownInternetConnectedState)
 	{
 		lastKnownInternetConnectedState = result;
@@ -362,6 +427,11 @@ void setDeviceMode(EDeviceMode newMode)
 			deviceMode = new DeviceModeStockTicker();
 			break;
 		}
+		case EDeviceMode::Config:
+		{
+			deviceMode = new DeviceModeConfig(&deviceName);
+			break;
+		}
 	}
 
 	deviceMode->SetDisplay(&display);
@@ -424,6 +494,11 @@ bool handleCommand(String str)
 			setDeviceMode(EDeviceMode::Normal);
 			Serial.println("[OK]");
 		}
+		else if (suffix.equals("config"))
+		{
+			setDeviceMode(EDeviceMode::Config);
+			Serial.println("[OK]");
+		}
 		else
 			Serial.println("Invalid mode: " + suffix);
 	} 
@@ -463,6 +538,17 @@ void loop()
 	{
 		deviceMode->OnTick();
 		deviceModeDelay = deviceMode->delayBetweenTicks;
+
+		// Apply a mode switch requested by the active mode (e.g. self-heal).
+		if (pendingDeviceMode != EDeviceMode::Unknown && pendingDeviceMode != deviceMode->GetDeviceMode())
+		{
+			EDeviceMode requested = pendingDeviceMode;
+			pendingDeviceMode = EDeviceMode::Unknown;
+			Serial.printf("Device mode switch requested: %s -> %s\n",
+				DeviceModeString[deviceMode->GetDeviceMode()].c_str(), DeviceModeString[requested].c_str());
+			setDeviceMode(requested);
+			deviceModeDelay = deviceMode->delayBetweenTicks;
+		}
 	}
 	display.OnTick(deviceModeDelay);
 
@@ -485,11 +571,18 @@ void setup()
 	// Load storage
 	EEPROM.begin(sizeof(EEPROMData));
 	EEPROM.get(0, saveData);
+	// Print the raw stored values before any reset, so a wiped/invalid config is visible.
+	Serial.printf("Raw EEPROM: initialized=%d version=%d (expect %d) ssid=\"%s\"\n",
+		saveData.initialized, saveData.version, DATAVER, saveData.wifi_ssid);
+
 	if(!saveData.initialized)
 		saveData = EEPROMData();
 
 	if(saveData.version != DATAVER)
+	{
+		Serial.printf("Stored version %d != %d, resetting config to defaults\n", saveData.version, DATAVER);
 	 	saveData = EEPROMData();
+	}
 
 	// Initialize display & display timer
 	display.SetDimmingStep(saveData.dimmingStep);
@@ -511,6 +604,7 @@ void setup()
 	// If a successful internet connection is established, enable the normal device mode
 	if (saveData.initialized == false)
 	{
+		Serial.println("Boot decision: no valid config stored -> config mode");
 		saveData = EEPROMData();
 		deviceMode = new DeviceModeConfig(&deviceName);
 	}
@@ -536,16 +630,28 @@ void setup()
 		}
 
 		if (success && online)
+		{
+			Serial.println("Boot decision: WLAN + internet OK -> normal mode");
 			deviceMode = new DeviceModeNormal();
+		}
 		else
+		{
+			if (!success)
+				Serial.println("Boot decision: WLAN association failed -> config mode");
+			else
+				Serial.println("Boot decision: WLAN connected but internet unreachable -> config mode");
 			deviceMode = new DeviceModeConfig(&deviceName);
+		}
 
-		spotifyWebClient.setFingerprint(SPOTIFY_FINGERPRINT);
-		if (strlen(saveData.spotifyRefreshToken) > 5)
-			spotify = new SpotifyArduino(spotifyWebClient, SpotifyClientId, SpotifyClientSecret, saveData.spotifyRefreshToken);
-		else
-			spotify = new SpotifyArduino(spotifyWebClient, SpotifyClientId, SpotifyClientSecret);
 	}
+
+	// Create the Spotify client regardless of the starting mode, so a later
+	// switch into normal mode (including config self-heal) has it ready.
+	spotifyWebClient.setFingerprint(SPOTIFY_FINGERPRINT);
+	if (strlen(saveData.spotifyRefreshToken) > 5)
+		spotify = new SpotifyArduino(spotifyWebClient, SpotifyClientId, SpotifyClientSecret, saveData.spotifyRefreshToken);
+	else
+		spotify = new SpotifyArduino(spotifyWebClient, SpotifyClientId, SpotifyClientSecret);
 
 	deviceMode->SetDisplay(&display);
 	doTick = deviceMode->Start();
