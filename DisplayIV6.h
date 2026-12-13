@@ -25,9 +25,16 @@ protected:
     int shiftOutIndex = 0;
     volatile byte displayData[6];
 
+    // The shift register is driven from the timer ISR, but the transfer is
+    // started without polling for completion. Polling SPIBUSY in the ISR spins
+    // forever (the callback runs with interrupts off) and resets the chip.
+    // Instead a transfer started this tick is latched at the start of the next
+    // tick, by which point it has completed.
+    volatile bool transferring = false;
+
 public:
     bool Initialize();
-    void IRAM_ATTR OnTimer();
+    void IRAM_ATTR OnTimer();   // shift register refresh + dimming
     void OnTick(uint8_t displayModeDelay) {};
     void ShiftCurrentTimeFull(int hour, int minute, int second, bool displayZeroFirstDigit);
     void ShiftCurrentTime(int hour, int minute, int second, bool displayZeroFirstDigit);

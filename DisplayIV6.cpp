@@ -27,27 +27,55 @@ bool DisplayIV6::Initialize()
     return true;
 }
 
-void DisplayIV6::OnTimer()
+// The ISR owns the shift register. It starts a 48-bit (6 byte) transfer of the
+// frame, or of zeros when dimming, and never polls for completion. Polling
+// SPIBUSY here spins forever because the callback runs with interrupts off, and
+// that is what used to reset the chip. Instead, the previous transfer is latched
+// at the top of the next tick, by which point it has finished.
+void IRAM_ATTR DisplayIV6::OnTimer()
 {
-    SetPinLow(GPIO_Latch);
+    if (transferring)
+    {
+        if (SPI1CMD & SPIBUSY)
+            return;                 // previous transfer not done yet, retry next tick
 
-    if (ticksSinceLastWrite < currentDimmingStep)
-    {
-        for(volatile int tubeIndex = 0; tubeIndex < Digits; tubeIndex++)
-            SPI.transfer(0b00000000);
-    }
-    else
-    {
-        for(volatile int tubeIndex = 0; tubeIndex < Digits; tubeIndex++)
-            SPI.transfer(displayData[tubeIndex]);
+        SetPinHigh(GPIO_Latch);     // commit what it shifted in
+        transferring = false;
     }
 
-    SetPinHigh(GPIO_Latch);
-
+    // Dimming: blank for currentDimmingStep ticks out of (step + 1).
+    bool blank = (ticksSinceLastWrite < currentDimmingStep);
     ticksSinceLastWrite++;
     if (ticksSinceLastWrite > currentDimmingStep)
         ticksSinceLastWrite = 0;
 
+    SetPinLow(GPIO_Latch);
+
+    uint32_t word0, word1;
+    if (blank)
+    {
+        word0 = 0;
+        word1 = 0;
+    }
+    else
+    {
+        word0 = (uint32_t)displayData[0]
+              | ((uint32_t)displayData[1] << 8)
+              | ((uint32_t)displayData[2] << 16)
+              | ((uint32_t)displayData[3] << 24);
+        word1 = (uint32_t)displayData[4]
+              | ((uint32_t)displayData[5] << 8);
+    }
+
+    const uint32_t bits = Digits * 8 - 1;
+    SPI1U1 = (bits << SPILMOSI) | (bits << SPILMISO);
+
+    volatile uint32_t *fifo = &SPI1W0;
+    fifo[0] = word0;
+    fifo[1] = word1;
+
+    SPI1CMD |= SPIBUSY;
+    transferring = true;
 }
 
 void DisplayIV6::ShiftCurrentTimeFull(int hour, int minute, int second, bool displayZeroFirstDigit)
@@ -112,7 +140,8 @@ void DisplayIV6::ShiftRaw(byte data[])
 
 void DisplayIV6::ShiftText(String text)
 {
-    ShiftBlank();
+    for (size_t tubeIndex = 0; tubeIndex < Digits; tubeIndex++)
+        displayData[tubeIndex] = 0;
 
     for(size_t tubeIndex = 0; tubeIndex < Digits; tubeIndex++) 
     {
