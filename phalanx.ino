@@ -81,6 +81,7 @@ void handleRoot()
 
 	str += "<br/><h2>WiFi</h2><form action=\"/save\" method=\"POST\">";
 	str += "Select new network: <select name=\"newnetwork\">" + generateWlanDropdownOptions() + "</select>";
+	str += "<br/>Or type a hidden network name: <input type=\"text\" name=\"manualssid\" maxLength=31 placeholder=\"Hidden SSID\" value=\"\">";
 	str += "<br/>Current: " + String(saveData.wifi_ssid);
 
 	str += "<br/>Passphrase: <input type=\"text\" name=\"password\" maxLength=32 placeholder=\"WiFi Passphrase\" value=\"";
@@ -153,7 +154,22 @@ void handleRoot()
 
 void handleSave()
 {
-	if (webServer.hasArg("newnetwork") && !webServer.arg("newnetwork").isEmpty())
+	if (webServer.hasArg("manualssid") && !webServer.arg("manualssid").isEmpty())
+	{
+		// Hidden networks never appear in the scan, so allow a typed name. No
+		// BSSID to pin, the connect path tries the SSID on its own first.
+		memset(saveData.wifi_ssid, 0, sizeof(saveData.wifi_ssid));
+		strncpy(saveData.wifi_ssid, webServer.arg("manualssid").c_str(), sizeof(saveData.wifi_ssid) - 1);
+		memset(saveData.wifi_bssid, 0, sizeof(saveData.wifi_bssid));
+
+		if (webServer.hasArg("password"))
+			strncpy(saveData.wifi_pass, webServer.arg("password").c_str(), sizeof(saveData.wifi_pass) - 1);
+
+		Serial.printf("Saved manual SSID: %s\n", saveData.wifi_ssid);
+
+		WiFi.scanDelete();
+	}
+	else if (webServer.hasArg("newnetwork") && !webServer.arg("newnetwork").isEmpty())
 	{	
 		int network = webServer.arg("newnetwork").toInt();
 		strncpy(saveData.wifi_ssid, WiFi.SSID(network).c_str(), 32);
