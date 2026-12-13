@@ -598,8 +598,13 @@ void setup()
 
 		if (success && online)
 		{
+#if defined(DEFAULT_STOCKTICKER)
+			Serial.println("Boot decision: WLAN + internet OK -> stock ticker mode");
+			deviceMode = new DeviceModeStockTicker();
+#else
 			Serial.println("Boot decision: WLAN + internet OK -> normal mode");
 			deviceMode = new DeviceModeNormal();
+#endif
 		}
 		else
 		{

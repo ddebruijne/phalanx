@@ -16,9 +16,17 @@ fi
 mkdir -p "$BUILD_DIR" "$OUT_DIR"
 
 build_props=()
+extra_flags=""
 if [ -n "${DISPLAY:-}" ]; then
   log "Display type: $DISPLAY"
-  build_props+=(--build-property "build.extra_flags=-DDISPLAYTYPE_${DISPLAY}")
+  extra_flags+="-DDISPLAYTYPE_${DISPLAY}"
+fi
+if [ -n "${DEFINES:-}" ]; then
+  log "Extra defines: $DEFINES"
+  extra_flags+=" ${DEFINES}"
+fi
+if [ -n "$extra_flags" ]; then
+  build_props+=(--build-property "build.extra_flags=${extra_flags}")
 fi
 
 log "Compiling ($FQBN)"
