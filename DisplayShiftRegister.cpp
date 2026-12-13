@@ -101,6 +101,17 @@ void DisplayShiftRegister::PresentFrame()
         return;
     }
 
+    // The first content after init is shown at once. It lands right before the
+    // blocking WiFi connect (the "Conn..." message), and a fade cannot advance
+    // while the main loop is blocked, so it would otherwise sit on the initial
+    // all-segments frame.
+    if (firstFrame)
+    {
+        firstFrame = false;
+        CommitVisible();
+        return;
+    }
+
     // A transition is already running: chase the newest target instead of
     // restarting, so a ticking clock doesn't reset the effect.
     if (crossfading)

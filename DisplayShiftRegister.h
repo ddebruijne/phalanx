@@ -35,6 +35,7 @@ protected:
     byte dissolveFrom[MaxFrameBytes];           // cross-fade pair
     byte dissolveTo[MaxFrameBytes];
     bool visibleValid = false;
+    bool firstFrame = true;     // show the first content at once (it precedes a blocking connect)
 
     enum class TransitionPhase { Idle, FadeOut, FadeIn };
     DisplayTransition transitionType = DisplayTransition::Fade;
