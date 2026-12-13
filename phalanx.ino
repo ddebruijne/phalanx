@@ -1,22 +1,22 @@
 // Phalanx VFD Clock entrypoint
 // Copyright 2021 Danny de Bruijne. Follows MIT license (see Readme)
 
-#include "defines.h"
+#include "src/defines.h"
 
 #ifdef DISPLAYTYPE_IV6
-#include "DisplayIV6.h"
+#include "src/DisplayIV6.h"
 DisplayIV6 display;
 const String deviceName = "Phalanx";
 #endif //DISPLAYTYPE_IV6
 
 #ifdef DISPLAYTYPE_IV4
-#include "DisplayIV4.h"
+#include "src/DisplayIV4.h"
 DisplayIV4 display;
 const String deviceName = "Ameise";
 #endif //DISPLAYTYPE_IV4
 
 #ifdef DISPLAYTYPE_IV12
-#include "DisplayIV12.h"
+#include "src/DisplayIV12.h"
 DisplayIV12 display;
 const String deviceName = "Noctiluca";
 #endif //DISPLAYTYPE_IV12
@@ -28,14 +28,14 @@ const String deviceName = "Noctiluca";
 #include <ESP8266TimerInterrupt.h>
 #include <ESP8266Ping.h>
 
-#include "EEPROMData.h"
-#include "constants.h"
-#include "DeviceMode.h"
-#include "DeviceModeConfig.h"
-#include "DeviceModeNormal.h"
-#include "DeviceModeSerialText.h"
-#include "DeviceModeStockTicker.h"
-#include "DeviceModeDemo.h"
+#include "src/EEPROMData.h"
+#include "src/constants.h"
+#include "src/DeviceMode.h"
+#include "src/DeviceModeConfig.h"
+#include "src/DeviceModeNormal.h"
+#include "src/DeviceModeSerialText.h"
+#include "src/DeviceModeStockTicker.h"
+#include "src/DeviceModeDemo.h"
 
 DeviceMode *deviceMode = nullptr;
 ESP8266WebServer webServer(PORT);

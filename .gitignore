@@ -2,4 +2,4 @@
 build/
 .tools/
 .DS_STORE
-Secret.h
+src/Secret.h

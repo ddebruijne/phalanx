@@ -5,10 +5,11 @@ description: Build, flash, and monitor the Phalanx ESP8266 VFD clock firmware, a
 
 # Phalanx firmware
 
-Arduino sketch (ESP8266, board esp8285) driving VFD tubes. The active display is
-selected at build time: `DISPLAYTYPE_*` in `defines.h`, or `DISPLAY=` on
-`tools/build.sh`. Boards in use: IV-4 "Ameise" (8 tubes, the default), IV-6
-"Phalanx" (6 tubes), IV-12 "Noctiluca" (4 tubes).
+Arduino sketch (ESP8266, board esp8285) driving VFD tubes. Sources live in `src/`
+(the sketch root holds only `phalanx.ino`, which includes them as `src/...`); the
+active display is selected at build time: `DISPLAYTYPE_*` in `src/defines.h`, or
+`DISPLAY=` on `tools/build.sh`. Boards in use: IV-4 "Ameise" (8 tubes, the
+default), IV-6 "Phalanx" (6 tubes), IV-12 "Noctiluca" (4 tubes).
 
 ## Build, flash, monitor
 
