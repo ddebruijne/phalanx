@@ -161,6 +161,41 @@ uint32_t DisplayIV4::BarMask(int level)
     return Iv4BarMasks[level];
 }
 
+// Percentage display: the 8 tubes together are one progress bar. It fills from
+// the left, and the right-aligned number is drawn only on the tubes the bar has
+// not reached, so it gets swallowed as the value climbs to 100.
+void DisplayIV4::ShiftPercent(int percent)
+{
+    if (percent < 0) percent = 0;
+    if (percent > 100) percent = 100;
+
+    const int levels = 18;
+    const int units = (percent * Digits * levels) / 100;    // 0..Digits*levels
+    const int fullTubes = units / levels;
+    const int partial = units % levels;
+
+    const String label = String(percent);
+    const int labelStart = Digits - (int)label.length();
+
+    uint32_t patterns[8];   // == Digits
+    for (int tube = 0; tube < Digits; tube++)
+    {
+        if (tube < fullTubes)
+            patterns[tube] = BarMask(levels);
+        else if (tube == fullTubes && partial > 0)
+            patterns[tube] = BarMask(partial);
+        else
+        {
+            const int index = tube - labelStart;
+            patterns[tube] = (index >= 0 && index < (int)label.length())
+                ? CharMap[(uint8_t)label[index]]
+                : 0;
+        }
+    }
+
+    ShiftTubes(patterns, Digits);
+}
+
 void DisplayIV4::InternalShiftDigit(const uint32_t &tubeDigit)
 {
     /*  

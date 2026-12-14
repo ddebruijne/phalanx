@@ -95,3 +95,17 @@ uint32_t DisplayIV12::BarMask(int level)
         mask |= (1u << (i + 1));
     return mask;
 }
+
+// Percentage display: the IV-12 has no room for a bar next to the number, so it
+// shows the value right-aligned.
+void DisplayIV12::ShiftPercent(int percent)
+{
+    if (percent < 0) percent = 0;
+    if (percent > 100) percent = 100;
+
+    String text = String(percent);
+    while ((int)text.length() < Digits)
+        text = " " + text;
+
+    ShiftText(text);
+}

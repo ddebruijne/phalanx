@@ -24,6 +24,7 @@ public:
     void ShiftTubes(const uint32_t* patterns, int count);
     int BarLevels() { return 7; }
     uint32_t BarMask(int level);
+    void ShiftPercent(int percent);
 };
 
 const byte TubeDigit[10] = {

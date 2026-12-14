@@ -13,9 +13,10 @@ enum EDeviceMode
     SerialText,
     StockTicker,
     Demo,
+    Bar,
 };
 
-static String DeviceModeString[6]
+static String DeviceModeString[7]
 {
     String("Unknown"),
     String("Config"),
@@ -23,6 +24,7 @@ static String DeviceModeString[6]
     String("SerialText"),
     String("StockTicker"),
     String("Demo"),
+    String("Bar"),
 };
 
 class DeviceMode

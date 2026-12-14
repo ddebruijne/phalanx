@@ -49,6 +49,12 @@ public:
     // segment pattern built from the display's own geometry.
     virtual int BarLevels() { return 0; }
     virtual uint32_t BarMask(int level) { return 0; }
+
+    // Draw a percentage. The display decides how: the 7-segment boards show a
+    // right-aligned number, the alphanumeric board turns the whole display into
+    // a progress bar. Called by DeviceModeBar with a value that has already been
+    // tweened, so implementations just render the given percent.
+    virtual void ShiftPercent(int percent) {}
 };
  
 

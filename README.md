@@ -18,6 +18,9 @@ Firmware designed for projects with an ESP-M2 driving VFD or Nixie vacuum tubes
   * Active Hours (tubes on between hours x and y)
 - Cross-fade between display states (changed tubes morph, the rest stay lit)
 - Demo animations (spectrum, wave, scanner, blink, pulse) via `[MODE] demo`
+- Percentage display via `[MODE] bar`: the alphanumeric board (Ameise) turns the
+  whole display into a progress bar, the 7-segment boards show the number
+  right-aligned. Values 0-100 are pushed as plain text and tweened.
 - Live updating config (except WiFi, needs a power cycle)
 - Shifting and scrolling text
 
@@ -40,10 +43,15 @@ At 115200 baud, send a line beginning with `[`. Useful for switching modes witho
 - `[MODE] config` - switch to config mode and broadcast the setup AP (note: if the saved network is reachable, self-heal switches straight back to the clock)
 - `[MODE] serial` - switch to serial text mode
 - `[MODE] demo` - segment animation demo (attract mode)
+- `[MODE] bar` - percentage display; send `0`-`100` as a line of text
 - `[TRANS] fade` - fade between display changes (default)
 - `[TRANS] none` - instant cuts, the old behaviour
 
 The transition setting is not persisted; it resets to `fade` on reboot.
+
+A `[MODE]` command replies `[OK]<mode>` (e.g. `[OK]bar`) once the switch is done,
+so a client can wait for the mode it asked for. Other commands reply a plain
+`[OK]`.
 
 <br />
 

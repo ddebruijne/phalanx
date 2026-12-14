@@ -146,6 +146,20 @@ uint32_t DisplayIV6::BarMask(int level)
     return mask;
 }
 
+// Percentage display: the IV-6 has no room for a bar next to the number, so it
+// shows the value right-aligned.
+void DisplayIV6::ShiftPercent(int percent)
+{
+    if (percent < 0) percent = 0;
+    if (percent > 100) percent = 100;
+
+    String text = String(percent);
+    while ((int)text.length() < Digits)
+        text = " " + text;
+
+    ShiftText(text);
+}
+
 void DisplayIV6::InternalShiftTimeComponent(int number, bool displayZeroFirstDigit, bool dotOnSecondDigit)
 {
     if (number > 99 || number < 0)

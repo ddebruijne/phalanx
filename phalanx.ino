@@ -36,6 +36,7 @@ const String deviceName = "Noctiluca";
 #include "src/DeviceModeSerialText.h"
 #include "src/DeviceModeStockTicker.h"
 #include "src/DeviceModeDemo.h"
+#include "src/DeviceModeBar.h"
 
 DeviceMode *deviceMode = nullptr;
 ESP8266WebServer webServer(PORT);
@@ -385,6 +386,11 @@ void setDeviceMode(EDeviceMode newMode)
 			deviceMode = new DeviceModeDemo();
 			break;
 		}
+		case EDeviceMode::Bar:
+		{
+			deviceMode = new DeviceModeBar();
+			break;
+		}
 		case EDeviceMode::Config:
 		{
 			deviceMode = new DeviceModeConfig(&deviceName);
@@ -442,25 +448,32 @@ bool handleCommand(String str)
 
 	if (command.equals("MODE"))
 	{
+		// Ack with the mode name, so a client waiting for [MODE]x can tell this
+		// apart from the plain [OK] a [TRANS] command returns.
 		if (suffix.equals("serial")) 
 		{
 			setDeviceMode(EDeviceMode::SerialText);
-			Serial.println("[OK]");
+			Serial.println(String("[OK]") + suffix);
 		}
 		else if (suffix.equals("normal"))
 		{
 			setDeviceMode(EDeviceMode::Normal);
-			Serial.println("[OK]");
+			Serial.println(String("[OK]") + suffix);
 		}
 		else if (suffix.equals("config"))
 		{
 			setDeviceMode(EDeviceMode::Config);
-			Serial.println("[OK]");
+			Serial.println(String("[OK]") + suffix);
 		}
 		else if (suffix.equals("demo"))
 		{
 			setDeviceMode(EDeviceMode::Demo);
-			Serial.println("[OK]");
+			Serial.println(String("[OK]") + suffix);
+		}
+		else if (suffix.equals("bar"))
+		{
+			setDeviceMode(EDeviceMode::Bar);
+			Serial.println(String("[OK]") + suffix);
 		}
 		else
 			Serial.println("Invalid mode: " + suffix);
